@@ -1,0 +1,57 @@
+services:
+  kafka:
+    image: apache/kafka:latest
+    container_name: kafka
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      # ── KRaft core ──────────────────────────────────────────────────────────
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+
+      # ── Listeners ───────────────────────────────────────────────────────────
+      KAFKA_LISTENERS: >
+        PLAINTEXT://0.0.0.0:9092,
+        PLAINTEXT_EXTERNAL://0.0.0.0:29092,
+        CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: >
+        PLAINTEXT://kafka:9092,
+        PLAINTEXT_EXTERNAL://host.docker.internal:29092
+
+      # ── Controller / broker ─────────────────────────────────────────────────
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: >
+        PLAINTEXT:PLAINTEXT,
+        PLAINTEXT_EXTERNAL:PLAINTEXT,
+        CONTROLLER:PLAINTEXT
+
+      # ── Replication (single-node) ───────────────────────────────────────────
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+
+      # ── Storage ─────────────────────────────────────────────────────────────
+      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+
+      # ── Auto-create the three topics on startup ─────────────────────────────
+      # raw_transactions   → bronze (producer writes here)
+      # clean_transactions → silver (stream_processor forwards valid records)
+      # dead_letter_transactions → DLQ (stream_processor routes invalid records)
+      KAFKA_CREATE_TOPICS: >
+        raw_transactions:1:1,
+        clean_transactions:1:1,
+        dead_letter_transactions:1:1
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    depends_on:
+      - kafka
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local-finance-kafka
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
